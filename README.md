@@ -1,21 +1,3 @@
-## Catalog controls update
-See [catalog controls and staged rollout](docs/CATALOG_CONTROLS.md) for business states, backend enforcement, read-only backups, validation and deployment boundaries.
-
-## Documentation
-[Application Handbook] (docs/MZBotanicals_Application_Handbook.md)
-
-Skip to content
-Using Gmail with screen readers
-Conversations
-88% of 100 GB used
-Terms · Privacy · Program Policies
-Last account activity: 0 minutes ago
-Open in 2 other locations · Details
-MZBotanicals_Application_Handbook (1).md
-100%
-
-Markdown
-
 Preview
 MZBotanicals — Application Handbook
 Version: 1.0 documentation draft • Prepared November 18, 2026 Owner: Zak Falkenbach • Repository: https://github.com/MajiinZ/MzbotanicalV1
