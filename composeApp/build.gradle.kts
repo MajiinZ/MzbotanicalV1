@@ -126,8 +126,8 @@ android {
         applicationId = "org.mz.killrs"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.0.3"
     }
 
     packaging {
@@ -165,8 +165,8 @@ compose.desktop {
             // Firebase, gRPC, and SQLite load JDK classes indirectly. Bundle the
             // full runtime so native installers do not omit those dependencies.
             includeAllModules = true
-            packageName = "org.mz.killrs"
-            packageVersion = "1.0.1"
+            packageName = "MZBotanicals"
+            packageVersion = "1.0.3"
         }
     }
 }
