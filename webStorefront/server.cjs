@@ -23,7 +23,7 @@ function createStorefrontServer({directory=path.join(__dirname,'dist')}={}) {
       response.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
       response.end(request.method==='HEAD'?undefined:JSON.stringify({status:'ok',service:'mz-botanicals-web',checkoutEnabled:false}));return;
     }
-    let file=path.resolve(root,'.'+pathname);
+    let file=path.resolve(root,'.'+(pathname==='/business' || pathname==='/business/'?'/business/index.html':pathname));
     if(file!==root && !file.startsWith(root+path.sep)){finish(404,'Not found.');return;}
     try {
       if(!fs.statSync(file).isFile())throw Error('Not a file.');
