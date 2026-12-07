@@ -27,12 +27,12 @@ data class ManageProductState(
     val category: ProductCategory = ProductCategory.Sativa, val strains: String = "",
     val amountOfSeeds: Int? = null, val price: Double = 0.0,
     val isNew: Boolean = false, val isPopular: Boolean = false, val isDiscounted: Boolean = false,
-    val stockQuantity: Int? = 0, val isPublished: Boolean = false
+    val stockQuantity: Int? = 0, val isPublished: Boolean = false, val catalogStatus: String = "INQUIRY_ONLY"
 ) {
     fun toProduct() = Product(id = id, createdAt = createdAt, title = title.trim(), description = description.trim(),
         thumbnail = thumbnail, category = category.name, strains = strains.split(",").map { it.trim() }.filter { it.isNotEmpty() },
         amountOfSeeds = amountOfSeeds?.toString(), price = price, isNew = isNew, isPopular = isPopular,
-        isDiscounted = isDiscounted, stockQuantity = stockQuantity ?: -1, isPublished = isPublished)
+        isDiscounted = isDiscounted, stockQuantity = stockQuantity ?: -1, isPublished = isPublished, catalogStatus = catalogStatus)
 }
 
 class ManageProductViewModel(private val adminRepository: AdminRepository, savedStateHandle: SavedStateHandle) : ViewModel() {
@@ -64,7 +64,7 @@ class ManageProductViewModel(private val adminRepository: AdminRepository, saved
                             thumbnail = p.thumbnail, category = ProductCategory.entries.firstOrNull { it.name == p.category } ?: ProductCategory.Sativa,
                             strains = p.strains.orEmpty().joinToString(", "), amountOfSeeds = p.amountOfSeeds?.toIntOrNull(), price = p.price,
                             isNew = p.isNew, isPopular = p.isPopular, isDiscounted = p.isDiscounted,
-                            stockQuantity = p.stockQuantity, isPublished = p.isPublished)
+                            stockQuantity = p.stockQuantity, isPublished = p.isPublished, catalogStatus = p.catalogStatus)
                         priceInput = p.price.toString(); stockInput = p.stockQuantity.toString()
                         thumbnailUploaderState = if (p.thumbnail.isBlank()) RequestState.Idle else RequestState.Success(Unit)
                     }
@@ -135,7 +135,10 @@ class ManageProductViewModel(private val adminRepository: AdminRepository, saved
     fun updateAmountOfSeeds(value: Int?) { screenState = screenState.copy(amountOfSeeds = value) }
     fun updatePriceInput(value: String) { priceInput = value; screenState = screenState.copy(price = value.toDoubleOrNull() ?: if (value.isBlank()) 0.0 else Double.NaN) }
     fun updateStockInput(value: String) { stockInput = value; screenState = screenState.copy(stockQuantity = value.toIntOrNull()) }
-    fun updatePublished(value: Boolean) { screenState = screenState.copy(isPublished = value) }
+    fun updateCatalogStatus(value: String) {
+        if (value in listOf("INQUIRY_ONLY", "AVAILABLE", "PAUSED")) screenState = screenState.copy(catalogStatus = value)
+    }
+    fun updatePublished(value: Boolean) { screenState = screenState.copy(isPublished = value, catalogStatus = if (screenState.catalogStatus == "DRAFT") "INQUIRY_ONLY" else screenState.catalogStatus) }
     fun updateNew(value: Boolean) { screenState = screenState.copy(isNew = value) }
     fun updatePopular(value: Boolean) { screenState = screenState.copy(isPopular = value) }
     fun updateDiscounted(value: Boolean) { screenState = screenState.copy(isDiscounted = value) }

@@ -14,6 +14,37 @@ service cloud.firestore {
         && request.auth.token.email_verified == true
         && request.auth.token.email == 'zakfalkenbach92@gmail.com';
     }
+    // Published status is duplicated for existing catalog queries. State changes must keep it consistent.
+    function validCatalogProduct(data) {
+      return data.title is string && data.title.size() > 0 && data.title.size() <= 200
+        && data.price is number && data.price >= 0 && data.price <= 100000
+        && data.stockQuantity is int && data.stockQuantity >= 0 && data.stockQuantity <= 1000000000
+        && data.isPublished is bool
+        && data.catalogStatus in ['DRAFT', 'INQUIRY_ONLY', 'AVAILABLE', 'PAUSED']
+        && (!data.isPublished || data.catalogStatus != 'DRAFT');
+    }
+    // Cart selection is not an order. Revalidate catalog state on every changed cart write.
+    // Ten lines bound the number of product lookups to Firestore's access-call limit.
+    function selectableCartLine(line) {
+      let product = get(/databases/$(database)/documents/product/$(line.productId)).data;
+      return line.productId is string && line.quantity is int && line.quantity > 0 && line.quantity <= 10
+        && product.get('isPublished', false) == true
+        && product.get('catalogStatus', 'INQUIRY_ONLY') == 'AVAILABLE'
+        && product.stockQuantity >= line.quantity;
+    }
+    function validCart(data) {
+      return data.cart is list && data.cart.size() <= 10
+        && (data.cart.size() <= 0 || selectableCartLine(data.cart[0]))
+        && (data.cart.size() <= 1 || selectableCartLine(data.cart[1]))
+        && (data.cart.size() <= 2 || selectableCartLine(data.cart[2]))
+        && (data.cart.size() <= 3 || selectableCartLine(data.cart[3]))
+        && (data.cart.size() <= 4 || selectableCartLine(data.cart[4]))
+        && (data.cart.size() <= 5 || selectableCartLine(data.cart[5]))
+        && (data.cart.size() <= 6 || selectableCartLine(data.cart[6]))
+        && (data.cart.size() <= 7 || selectableCartLine(data.cart[7]))
+        && (data.cart.size() <= 8 || selectableCartLine(data.cart[8]))
+        && (data.cart.size() <= 9 || selectableCartLine(data.cart[9]));
+    }
     function verifiedEmail() {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
@@ -33,8 +64,9 @@ service cloud.firestore {
     }
     // Retain the pre-existing plural collection for compatibility.
     match /products/{productId} {
-      allow read: if true;
-      allow write: if isAdmin();
+      allow read: if isAdmin() || resource.data.get('isPublished', false) == true;
+      allow create, update: if isAdmin() && validCatalogProduct(request.resource.data);
+      allow delete: if isAdmin();
     }
     match /orders/{orderId} {
       allow read: if isSignedIn()
@@ -45,19 +77,27 @@ service cloud.firestore {
       allow get: if isOwner(uid) || isAdmin();
       allow create: if isOwner(uid)
         && request.resource.data.id == uid
-        && request.resource.data.get('isAdmin', false) == false;
+        && request.resource.data.get('isAdmin', false) == false
+        && request.resource.data.get('cart', []) == [];
       allow update: if isOwner(uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'firstName', 'lastName', 'city', 'postalCode', 'address',
           'phoneNumber', 'cart', 'profileImageUrl', 'dateOfBirth', 'gender'
-        ]);
+        ])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['cart'])
+          || (request.resource.data.cart is list
+            && request.resource.data.cart.size() <= resource.data.get('cart', []).size()
+            && request.resource.data.cart.toSet().size() == request.resource.data.cart.size()
+            && resource.data.get('cart', []).hasAll(request.resource.data.cart))
+          || validCart(request.resource.data));
       allow delete: if isAdmin();
     }
     // The Android application uses this singular product collection.
     // Customer list queries must include where isPublished == true.
     match /product/{productId} {
       allow read: if isAdmin() || resource.data.get('isPublished', false) == true;
-      allow write: if isAdmin();
+      allow create, update: if isAdmin() && validCatalogProduct(request.resource.data);
+      allow delete: if isAdmin();
     }
     match /{document=**} {
       allow read, write: if false;

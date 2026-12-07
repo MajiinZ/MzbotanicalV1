@@ -1,0 +1,27 @@
+name: Catalog controls
+on:
+  push:
+    paths: ['firestore.rules', 'firebase.rules-test.json', 'rules-tests/**', 'scripts/export-catalog*', '.github/workflows/catalog-controls.yml']
+  pull_request:
+    paths: ['firestore.rules', 'firebase.rules-test.json', 'rules-tests/**', 'scripts/export-catalog*', '.github/workflows/catalog-controls.yml']
+permissions:
+  contents: read
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: rules-tests/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci --ignore-scripts
+        working-directory: rules-tests
+      - run: npm test
+        working-directory: rules-tests
+      - run: node --test scripts/export-catalog.test.cjs

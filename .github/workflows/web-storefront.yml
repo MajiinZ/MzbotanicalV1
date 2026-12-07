@@ -1,9 +1,9 @@
 name: Web storefront
 on:
   push:
-    paths: ['webStorefront/**', 'Dockerfile', '.dockerignore', '.github/workflows/web-storefront.yml']
+    paths: ['shared/src/commonMain/kotlin/org/mz/killrs/shared/domain/Product.kt', 'firestore.rules', 'webStorefront/**', 'Dockerfile', '.dockerignore', '.github/workflows/web-storefront.yml']
   pull_request:
-    paths: ['webStorefront/**', 'Dockerfile', '.dockerignore', '.github/workflows/web-storefront.yml']
+    paths: ['shared/src/commonMain/kotlin/org/mz/killrs/shared/domain/Product.kt', 'firestore.rules', 'webStorefront/**', 'Dockerfile', '.dockerignore', '.github/workflows/web-storefront.yml']
 permissions:
   contents: read
 jobs:

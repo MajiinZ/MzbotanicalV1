@@ -18,5 +18,6 @@ internal fun DocumentSnapshot.toProduct(): Product = Product(
     isDiscounted = get<Boolean?>("isDiscounted") ?: false,
     createdAt = get<Long?>("createdAt") ?: 0L,
     stockQuantity = get<Int?>("stockQuantity") ?: 0,
-    isPublished = get<Boolean?>("isPublished") ?: false
+    isPublished = get<Boolean?>("isPublished") ?: false,
+    catalogStatus = get<String?>("catalogStatus") ?: "INQUIRY_ONLY"
 )

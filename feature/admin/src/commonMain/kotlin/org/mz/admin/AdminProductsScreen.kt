@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.mz.killrs.shared.*
+import org.mz.killrs.shared.domain.effectiveCatalogStatus
 import org.mz.killrs.shared.component.ProductCard
 import org.mz.killrs.shared.util.RequestState
 
@@ -46,7 +47,7 @@ internal fun AdminProductsScreen(navigateBack: () -> Unit, editProduct: (String?
             item { OutlinedTextField(value = query, onValueChange = vm::updateSearchQuery, singleLine = true, label = { Text("Search name, category, or product ID") }, modifier = Modifier.fillMaxWidth()) }
             item {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("All", "Drafts", "Published", "Low stock").forEach { label ->
+                    listOf("All", "Drafts", "Published", "Inquiry only", "Paused", "Available", "Low stock").forEach { label ->
                         FilterChip(selected = filter == label, onClick = { filter = label }, label = { Text(label) },
                             colors = FilterChipDefaults.filterChipColors(selectedContainerColor = BrandGreen, selectedLabelColor = BrandCream, labelColor = BrandGreen))
                     }
@@ -62,6 +63,9 @@ internal fun AdminProductsScreen(navigateBack: () -> Unit, editProduct: (String?
                     val visible = state.data.filter { when (filter) {
                         "Drafts" -> !it.isPublished
                         "Published" -> it.isPublished
+                        "Inquiry only" -> it.effectiveCatalogStatus.name == "INQUIRY_ONLY"
+                        "Paused" -> it.effectiveCatalogStatus.name == "PAUSED"
+                        "Available" -> it.effectiveCatalogStatus.name == "AVAILABLE"
                         "Low stock" -> it.stockQuantity <= 5
                         else -> true
                     } }
@@ -70,7 +74,7 @@ internal fun AdminProductsScreen(navigateBack: () -> Unit, editProduct: (String?
                     items(visible, key = { it.id }) { product ->
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             ProductCard(product = product, onClick = { editProduct(product.id) })
-                            Text("${if (product.isPublished) "Published" else "Draft"} · ${product.stockQuantity} packs${if (product.stockQuantity == 0) " · Out of stock" else if (product.stockQuantity <= 5) " · Low stock" else ""}",
+                            Text("${product.effectiveCatalogStatus.label} · ${product.stockQuantity} packs${if (product.stockQuantity == 0) " · Out of stock" else if (product.stockQuantity <= 5) " · Low stock" else ""}",
                                 color = BrandGreen, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }

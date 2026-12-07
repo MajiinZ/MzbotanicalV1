@@ -23,7 +23,7 @@ class AdminRepositoryImpl : AdminRepository {
     override fun getCurrentUserId() = Firebase.auth.currentUser?.uid
 
     override fun isCurrentUserAdmin(): Boolean =
-        Firebase.auth.currentUser?.email.equals(ADMIN_EMAIL, ignoreCase = true)
+        Firebase.auth.currentUser?.let { it.isEmailVerified && it.email.equals(ADMIN_EMAIL, ignoreCase = true) } == true
 
     override suspend fun createNewProduct(
         product: Product,

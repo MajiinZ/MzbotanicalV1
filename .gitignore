@@ -27,5 +27,6 @@ google-services.json
 *.keystore
 *.p12
 *.pem
+catalog-backups/
 **/service-account*.json
 **/serviceAccount*.json

@@ -307,6 +307,18 @@ fun ManageProductScreen(
                         Text(if (screenState.isPublished) "Published in customer catalog" else "Draft — hidden from customers", color = TextPrimary)
                         Switch(checked = screenState.isPublished, onCheckedChange = viewModel::updatePublished)
                     }
+                    if (screenState.isPublished) {
+                        Text("Catalog status", color = TextPrimary)
+                        org.mz.killrs.shared.domain.CatalogStatus.entries.filter { it.name != "DRAFT" }.forEach { status ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                androidx.compose.material3.RadioButton(selected = screenState.catalogStatus == status.name,
+                                    enabled = !viewModel.isSaving && !viewModel.isLoading,
+                                    onClick = { viewModel.updateCatalogStatus(status.name) })
+                                Text(status.label, color = TextPrimary)
+                            }
+                        }
+                        Text("Availability is a business setting, not legal approval. Online checkout remains disabled.", color = TextPrimary)
+                    }
                     Text("Drafts can be saved with just a title. Publish only after reviewing the product details.", color = TextPrimary)
                     CustomTextField(value = viewModel.stockInput, onValueChange = viewModel::updateStockInput,
                         placeholder = "Stock quantity (packs)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))

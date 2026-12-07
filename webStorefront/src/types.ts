@@ -15,6 +15,7 @@ export interface Product {
   category: string;
   packSize: number | null;
   stockQuantity: number;
+  catalogStatus: "INQUIRY_ONLY" | "AVAILABLE" | "PAUSED";
   isNew: boolean;
   isPopular: boolean;
   isDiscounted: boolean;

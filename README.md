@@ -1,3 +1,6 @@
+## Catalog controls update
+See [catalog controls and staged rollout](docs/CATALOG_CONTROLS.md) for business states, backend enforcement, read-only backups, validation and deployment boundaries.
+
 ## Documentation
 [Application Handbook] (docs/MZBotanicals_Application_Handbook.md)
 

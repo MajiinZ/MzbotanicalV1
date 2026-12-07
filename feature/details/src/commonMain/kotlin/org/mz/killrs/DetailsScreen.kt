@@ -1,6 +1,9 @@
 // DetailsScreen.kt
 package org.mz.killrs
 
+import org.mz.killrs.shared.domain.canAddToCart
+import org.mz.killrs.shared.domain.catalogNotice
+
 import org.mz.killrs.shared.domain.displayDescription
 
 import ContentWithMessageBar
@@ -269,11 +272,12 @@ fun DetailsScreen(
 
                         Spacer(modifier = Modifier.height(24.dp))
 
+                        Text(selectedProduct.catalogNotice)
                         // Add to Cart Button
                         PrimaryButton(
                             icon = Resources.Icon.ShoppingCart,
                             text = "Add to Cart",
-                            enabled = selectedAmount != null,
+                            enabled = selectedAmount != null && selectedProduct.canAddToCart,
                             onClick = {
                                 viewModel.addItemToCart(
                                     onSuccess = { messageBarState.addSuccess("Product added to cart.") },

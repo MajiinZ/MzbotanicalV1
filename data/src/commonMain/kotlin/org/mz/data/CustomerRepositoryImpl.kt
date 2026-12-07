@@ -1,5 +1,7 @@
 package org.mz.data
 
+import org.mz.killrs.shared.domain.canAddToCart
+
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.FirebaseUser
 import dev.gitlive.firebase.auth.auth
@@ -166,6 +168,10 @@ class CustomerRepositoryImpl : CustomerRepository {
             val currentUserId = getCurrentUserId()
             if (currentUserId != null) {
                 val database = Firebase.firestore
+                val productDocument = database.collection("product").document(cartItem.productId).get()
+                if (!productDocument.exists || !productDocument.toProduct().canAddToCart) {
+                    onError("This product is not available for cart selection."); return
+                }
                 val customerCollection = database.collection(collectionPath = "customer")
 
                 val existingCustomer = customerCollection
@@ -187,6 +193,7 @@ class CustomerRepositoryImpl : CustomerRepository {
                         updatedCart.add(cartItem)
                     }
 
+                    if (updatedCart.size > 10) { onError("Keep at most 10 selections in your cart."); return }
                     customerCollection.document(currentUserId)
                         .update(data = mapOf("cart" to updatedCart))
 

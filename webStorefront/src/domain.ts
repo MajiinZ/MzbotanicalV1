@@ -23,10 +23,12 @@ export function normalizeProduct(id: string, value: unknown): Product | null {
   const data = object(value), priceCents = moneyCents(data.price);
   if (!validId(id) || data.isPublished !== true || !text(data.title, 200).trim() || priceCents === null || priceCents <= 0 || priceCents > 10000000 ||
       !integer(data.stockQuantity, 0, 1000000000)) return null;
+  if (data.catalogStatus === "DRAFT") return null;
   const pack = typeof data.amountOfSeeds === 'string' && /^\d+$/.test(data.amountOfSeeds) ? Number(data.amountOfSeeds) : data.amountOfSeeds;
   return {id, title: text(data.title, 200), description: text(data.description), priceCents,
     thumbnail: safeHttpsUrl(data.thumbnail), category: text(data.category, 80),
     packSize: integer(pack, 1, 10000) ? pack : null, stockQuantity: data.stockQuantity,
+    catalogStatus: data.catalogStatus === "AVAILABLE" ? "AVAILABLE" : data.catalogStatus === "PAUSED" ? "PAUSED" : "INQUIRY_ONLY",
     isNew: data.isNew === true, isPopular: data.isPopular === true, isDiscounted: data.isDiscounted === true};
 }
 
@@ -49,6 +51,7 @@ export function changeCart(cart: CartLine[], product: Product | null, lineId: st
   if (!integer(quantity, lineId ? 0 : 1, MAX_QUANTITY)) throw new StoreValidationError('Choose between 1 and 10 packs.');
   if (lineId && !cart.some(line => line.id === lineId)) throw new StoreValidationError('This cart item was removed. Please refresh your cart.');
   if (lineId && quantity === 0) return cart.filter(line => line.id !== lineId);
+  if (product && product.catalogStatus !== "AVAILABLE") throw new StoreValidationError("This product is inquiry-only or paused.");
   if (!product || product.id !== productId || product.packSize === null) throw new StoreValidationError('This product is no longer available.');
   if (lineId && cart.find(line => line.id === lineId)?.amountOfSeeds !== product.packSize) {
     throw new StoreValidationError('This pack size has changed. Remove the saved selection and add it again.');
@@ -56,9 +59,10 @@ export function changeCart(cart: CartLine[], product: Product | null, lineId: st
   const existing = lineId ? cart.find(line => line.id === lineId) : cart.find(line => line.productId === productId && line.amountOfSeeds === product.packSize);
   const nextQuantity = lineId ? quantity : (existing?.quantity ?? 0) + quantity;
   if (nextQuantity > MAX_QUANTITY) throw new StoreValidationError('Your cart already contains this product. Maximum 10 packs per selection.');
-  if (!existing && cart.length >= 100) throw new StoreValidationError('Your cart is full. Remove an item before adding another.');
+  if (!existing && cart.length >= 10) throw new StoreValidationError('Your cart is full. Remove an item before adding another.');
   const next = existing ? cart.map(line => line.id === existing.id ? {...line, quantity: nextQuantity} : line) :
     [...cart, {id: newLineId, productId, amountOfSeeds: product.packSize, quantity: nextQuantity}];
+  if (next.length > 10) throw new StoreValidationError('Keep at most 10 selections in your cart.');
   if (next.filter(line => line.productId === productId).reduce((total, line) => total + line.quantity, 0) > product.stockQuantity) {
     throw new StoreValidationError('That quantity is no longer in stock. Choose fewer packs.');
   }

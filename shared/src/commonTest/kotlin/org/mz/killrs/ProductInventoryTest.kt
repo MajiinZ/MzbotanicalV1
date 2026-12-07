@@ -10,6 +10,20 @@ class ProductInventoryTest {
     private fun published() = draft().copy(description = "Sample description", price = 45.0,
         thumbnail = "https://example.com/photo.png", amountOfSeeds = "6", stockQuantity = 10, isPublished = true)
 
+    @Test fun legacyPublishedProductsAreInquiryOnlyAndUnknownStatesFailClosed() {
+        assertEquals(CatalogStatus.INQUIRY_ONLY, published().effectiveCatalogStatus)
+        assertFalse(published().canAddToCart)
+        assertFalse(published().copy(catalogStatus = "unknown").canAddToCart)
+        assertNotNull(published().copy(catalogStatus = "unknown").inventoryValidationError())
+    }
+    @Test fun onlyExplicitAvailablePublishedStockAllowsCartSelection() {
+        val available = published().copy(catalogStatus = "AVAILABLE")
+        assertTrue(available.canAddToCart)
+        assertFalse(available.copy(isPublished = false).canAddToCart)
+        assertFalse(available.copy(stockQuantity = 0).canAddToCart)
+        assertFalse(available.copy(catalogStatus = "PAUSED").canAddToCart)
+        assertNotNull(available.copy(catalogStatus = "DRAFT").inventoryValidationError())
+    }
     @Test fun minimalDraftCanBeSavedAndStaysHidden() {
         assertNull(draft().inventoryValidationError())
         assertFalse(draft().isCatalogVisible)

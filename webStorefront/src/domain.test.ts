@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {changeCart, moneyCents, normalizeBusiness, normalizeOrder, normalizeProduct, normalizeProfile, parseCart, safeHttpsUrl} from './domain';
 
 const fixture = {title: 'A real published pack', price: 29.99, description: 'Description', thumbnail: 'https://example.com/photo.png',
-  category: 'Hybrid', amountOfSeeds: '6', stockQuantity: 8, isPublished: true, isNew: true};
+  category: 'Hybrid', amountOfSeeds: '6', stockQuantity: 8, isPublished: true, isNew: true, catalogStatus: 'AVAILABLE'};
 const product = normalizeProduct('sku', fixture)!;
 
 test('catalog exposes only valid published products and preserves cents, pack size and stock without invented discounts', () => {
@@ -76,4 +76,22 @@ test('business links require an approved public document, and profile email come
   const business = normalizeBusiness({approved: true, supportEmail: 'support@example.com', privacyPolicyUrl: 'javascript:bad', termsUrl: 'https://example.com/terms'})!;
   assert.equal(business.privacyPolicyUrl, ''); assert.equal(business.termsUrl, 'https://example.com/terms');
   assert.equal(normalizeProfile({email: 'spoof@example.com'}, 'real@example.com').email, 'real@example.com');
+});
+
+
+test('legacy and unknown catalog states cannot add to cart; paused selections remain removable', () => {
+  for (const status of [undefined, 'INQUIRY_ONLY', 'PAUSED', 'unknown']) {
+    const item = normalizeProduct('sku', {...fixture, catalogStatus: status})!;
+    assert.throws(() => changeCart([], item, null, 'sku', 1, 'new'), /inquiry-only or paused/);
+    const cart = [{id: 'line', productId: 'sku', amountOfSeeds: 6, quantity: 1}];
+    assert.deepEqual(changeCart(cart, item, 'line', 'sku', 0, 'new'), []);
+  }
+  assert.equal(normalizeProduct('sku', {...fixture, catalogStatus: 'DRAFT'}), null);
+});
+
+
+test('cart limits match backend lookup limits without discarding existing data', () => {
+  const cart = Array.from({length: 10}, (_,i) => ({id: 'line'+i, productId:'other'+i, amountOfSeeds:6, quantity:1}));
+  assert.throws(() => changeCart(cart, product, null, 'sku', 1, 'new'), /full|10 selections/);
+  assert.equal(cart.length,10);
 });
