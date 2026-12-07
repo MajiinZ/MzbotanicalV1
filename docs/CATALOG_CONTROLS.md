@@ -14,15 +14,17 @@ Firestore rules, rather than the stub Ktor server, are this repository's active 
 
 Both `product` and legacy `products` collections hide unpublished records from non-admins and validate status, numeric limits and visibility on writes. A customer catalog query must constrain `isPublished == true`. Old legacy plural-collection queries without that constraint must be updated before deploying the rules.
 
-Changed cart writes validate current products, requiring explicit AVAILABLE status, publication, positive integer quantities up to 10, and stock sufficient for each line. A cart is limited to 10 lines to bound rule document lookups. Existing unchanged selections may be removed even after pausing; malformed historical carts can always be cleared. Profile edits do not force cart migration. New customer profiles cannot smuggle in preselected cart contents. Cart selection is not a stock reservation; duplicated product lines, pack-size changes and simultaneous clients require a future authoritative checkout transaction. Client order creation remains denied under both collection spellings. Do not enable payments using these cart checks alone.
+Changed cart writes validate current products, requiring explicit AVAILABLE status, publication, positive integer quantities up to 10, and stock sufficient for each line. New cart writes are limited to nine lines, leaving one rule document lookup for the account-deletion guard. Existing unchanged selections may be removed even after pausing; malformed historical carts can always be cleared. Profile edits do not force cart migration. New customer profiles cannot smuggle in preselected cart contents. Cart selection is not a stock reservation; duplicated product lines, pack-size changes and simultaneous clients require a future authoritative checkout transaction. Client order creation remains denied under both collection spellings. Do not enable payments using these cart checks alone.
 
 ## Read-only catalog backup
 
 Run `node scripts/export-catalog.cjs [output-directory]` with `MZ_FIREBASE_PROJECT_ID` and a short-lived verified owner Firebase ID token in `MZ_FIREBASE_ID_TOKEN`. Obtain the token through an approved sign-in flow; never commit, paste into logs, or embed it in a URL. The script reads both catalog collections through Firestore REST under the caller's normal rules. It follows pagination, retains raw typed document fields and timestamps, and writes a JSON snapshot with a SHA-256 sidecar only after all collection reads succeed. It never writes to Firestore and never exports the token. Files use unique names and refuse overwrite. Windows file access follows the output directory's ACL.
 
-This is a catalog snapshot, not a complete database backup: subcollections, customer records, orders, Firebase Storage originals, authentication accounts and security configuration are excluded. Verify the snapshot and retain a managed Firestore backup before production changes. No production export or rule deployment was performed in this task.
+This is a catalog snapshot, not a complete database backup: subcollections, customer records, orders, Firebase Storage originals, authentication accounts and security configuration are excluded. Verify the snapshot and retain a managed Firestore backup before production changes. The catalog snapshot and rules deployment completed on 2026-12-07; see SECURITY_DEPLOYMENT.md. A full database export was not performed.
 
-## Rollout
+## Rollout reference
+
+The rules rollout is complete. See [deployment evidence](SECURITY_DEPLOYMENT.md) for the verified production release and billing scope.
 
 1. Back up the deployed rules, catalog and full production database through existing administrative backup procedures.
 2. Test against a staging copy. Audit malformed legacy fields (missing stock, negative price, long titles); new validated writes may require correcting these. Missing status stays inquiry-only in old documents; no automatic data migration runs.

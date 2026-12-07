@@ -61,11 +61,31 @@ test('customers cannot self-promote, change another profile or create any order'
  await assertFails(setDoc(doc(buyer(),'customer','new'),{id:'buyer',cart:[line()]}));
 });
 
-test('ten distinct current selections fit the backend lookup budget',async()=>{
- await assertSucceeds(updateDoc(doc(buyer(),'customer','buyer'),{cart:Array.from({length:10},(_,i)=>line('available'+i))}));
+test('nine distinct selections leave room for the account-deletion guard',async()=>{
+ await assertSucceeds(updateDoc(doc(buyer(),'customer','buyer'),{cart:Array.from({length:9},(_,i)=>line('available'+i))}));
 });
 test('existing paused selections can be removed without requiring the other paused items to become available',async()=>{
  await env.withSecurityRulesDisabled(async c=>setDoc(doc(c.firestore(),'customer','buyer'),{id:'buyer',isAdmin:false,cart:[line('paused'),line('inquiry')]}));
  await assertSucceeds(updateDoc(doc(buyer(),'customer','buyer'),{cart:[line('paused')]}));
  await assertSucceeds(updateDoc(doc(buyer(),'customer','buyer'),{firstName:'Updated profile'}));
+});
+
+test('account deletion guards survive catalog rollout',async()=>{
+ await env.withSecurityRulesDisabled(async c=>setDoc(doc(c.firestore(),'account_deletion_request','buyer'),{customerId:'buyer',status:'PROCESSING'}));
+ await assertFails(getDoc(doc(buyer(),'customer','buyer')));
+ await assertFails(updateDoc(doc(buyer(),'customer','buyer'),{firstName:'Blocked'}));
+});
+test('private operational records remain server-only and owner-scoped',async()=>{
+ await assertFails(setDoc(doc(buyer(),'customer_verification','buyer'),{status:'APPROVED'}));
+ await assertFails(setDoc(doc(owner(),'customer_verification_audit','test'),{status:'APPROVED'}));
+ await assertFails(setDoc(doc(owner(),'store_config','public'),{approved:true}));
+ await assertFails(getDoc(doc(buyer(),'store_config','private')));
+});
+test('bounded owner customer listings and profile state updates survive rollout',async()=>{
+ await assertSucceeds(getDocs(query(collection(owner(),'customer'),require('firebase/firestore').limit(100))));
+ await assertFails(getDocs(collection(buyer(),'customer')));
+ await assertSucceeds(updateDoc(doc(buyer(),'customer','buyer'),{state:'CA'}));
+});
+test('ten new selections are rejected with the account guard budget',async()=>{
+ await assertFails(updateDoc(doc(buyer(),'customer','buyer'),{cart:Array.from({length:10},(_,i)=>line('available'+i))}));
 });

@@ -7,6 +7,10 @@ service cloud.firestore {
     function isOwner(uid) {
       return isSignedIn() && request.auth.uid == uid;
     }
+    function accountAvailable(uid) {
+      return !exists(/databases/$(database)/documents/account_deletion_request/$(uid))
+        || !(get(/databases/$(database)/documents/account_deletion_request/$(uid)).data.status in ['PROCESSING', 'COMPLETED']);
+    }
     // One verified Firebase Authentication email is authorized as owner.
     // Profile fields such as customer.isAdmin do not grant privileges.
     function isAdmin() {
@@ -24,7 +28,7 @@ service cloud.firestore {
         && (!data.isPublished || data.catalogStatus != 'DRAFT');
     }
     // Cart selection is not an order. Revalidate catalog state on every changed cart write.
-    // Ten lines bound the number of product lookups to Firestore's access-call limit.
+    // Nine product lookups leave one access call for the account-deletion guard.
     function selectableCartLine(line) {
       let product = get(/databases/$(database)/documents/product/$(line.productId)).data;
       return line.productId is string && line.quantity is int && line.quantity > 0 && line.quantity <= 10
@@ -33,7 +37,7 @@ service cloud.firestore {
         && product.stockQuantity >= line.quantity;
     }
     function validCart(data) {
-      return data.cart is list && data.cart.size() <= 10
+      return data.cart is list && data.cart.size() <= 9
         && (data.cart.size() <= 0 || selectableCartLine(data.cart[0]))
         && (data.cart.size() <= 1 || selectableCartLine(data.cart[1]))
         && (data.cart.size() <= 2 || selectableCartLine(data.cart[2]))
@@ -42,8 +46,7 @@ service cloud.firestore {
         && (data.cart.size() <= 5 || selectableCartLine(data.cart[5]))
         && (data.cart.size() <= 6 || selectableCartLine(data.cart[6]))
         && (data.cart.size() <= 7 || selectableCartLine(data.cart[7]))
-        && (data.cart.size() <= 8 || selectableCartLine(data.cart[8]))
-        && (data.cart.size() <= 9 || selectableCartLine(data.cart[9]));
+        && (data.cart.size() <= 8 || selectableCartLine(data.cart[8]));
     }
     function verifiedEmail() {
       return isSignedIn() && request.auth.token.email_verified == true;
@@ -51,13 +54,34 @@ service cloud.firestore {
     function validDisplayName(data) {
       return data.displayName is string && data.displayName.size() <= 50;
     }
+    function publicSetupText(data, key, maxLength) {
+      return data.get(key, '') is string && data.get(key, '').size() <= maxLength;
+    }
+    function validPublicSetup(data) {
+      return data.keys().hasOnly([
+          'approved', 'revision', 'businessName', 'supportEmail', 'privacyPolicyUrl',
+          'termsUrl', 'refundPolicyUrl', 'shippingConfigured', 'taxConfigured',
+          'manualApprovalRequired', 'emailConfigured'
+        ])
+        && data.get('approved', false) is bool
+        && publicSetupText(data, 'revision', 100)
+        && publicSetupText(data, 'businessName', 150)
+        && publicSetupText(data, 'supportEmail', 254)
+        && publicSetupText(data, 'privacyPolicyUrl', 2048)
+        && publicSetupText(data, 'termsUrl', 2048)
+        && publicSetupText(data, 'refundPolicyUrl', 2048)
+        && data.get('shippingConfigured', false) is bool
+        && data.get('taxConfigured', false) is bool
+        && data.get('manualApprovalRequired', false) is bool
+        && data.get('emailConfigured', false) is bool;
+    }
     match /users/{uid} {
-      allow read: if isOwner(uid) || isAdmin();
-      allow create: if isOwner(uid)
+      allow read: if (isOwner(uid) && accountAvailable(uid)) || isAdmin();
+      allow create: if isOwner(uid) && accountAvailable(uid)
         && request.resource.data.keys().hasOnly(['displayName', 'email', 'createdAt'])
         && request.resource.data.keys().hasAll(['displayName'])
         && validDisplayName(request.resource.data);
-      allow update: if isOwner(uid)
+      allow update: if isOwner(uid) && accountAvailable(uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName'])
         && validDisplayName(request.resource.data);
       allow delete: if isAdmin();
@@ -74,14 +98,15 @@ service cloud.firestore {
       allow write: if false;
     }
     match /customer/{uid} {
-      allow get: if isOwner(uid) || isAdmin();
-      allow create: if isOwner(uid)
+      allow get: if (isOwner(uid) && accountAvailable(uid)) || isAdmin();
+      allow list: if isAdmin() && request.query.limit <= 100;
+      allow create: if isOwner(uid) && accountAvailable(uid)
         && request.resource.data.id == uid
         && request.resource.data.get('isAdmin', false) == false
         && request.resource.data.get('cart', []) == [];
-      allow update: if isOwner(uid)
+      allow update: if isOwner(uid) && accountAvailable(uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'firstName', 'lastName', 'city', 'postalCode', 'address',
+          'firstName', 'lastName', 'city', 'state', 'postalCode', 'address',
           'phoneNumber', 'cart', 'profileImageUrl', 'dateOfBirth', 'gender'
         ])
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['cart'])
@@ -92,12 +117,103 @@ service cloud.firestore {
           || validCart(request.resource.data));
       allow delete: if isAdmin();
     }
+    // Manual store review is not an automated identity or age check.
+    // Decisions and their audit trail are written only by the reviewed worker.
+    match /customer_verification/{uid} {
+      allow get: if isAdmin() || (isOwner(uid) && accountAvailable(uid));
+      allow list: if isAdmin() && request.query.limit <= 100;
+      allow write: if false;
+    }
+    match /customer_verification_request/{id} {
+      allow get: if isAdmin();
+      allow create: if isAdmin() && accountAvailable(request.auth.uid)
+        && id.matches('^[A-Za-z0-9_-]{1,128}$')
+        && request.resource.data.keys().hasOnly(['customerId', 'actorUid', 'expectedVersion', 'status', 'reason'])
+        && request.resource.data.keys().hasAll(['customerId', 'actorUid', 'expectedVersion', 'status', 'reason'])
+        && request.resource.data.customerId is string
+        && request.resource.data.customerId.matches('^[A-Za-z0-9_-]{1,128}$')
+        && accountAvailable(request.resource.data.customerId)
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.expectedVersion is int
+        && request.resource.data.expectedVersion >= 0 && request.resource.data.expectedVersion < 9007199254740991
+        && request.resource.data.status in ['PENDING', 'APPROVED', 'RESTRICTED']
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() > 0 && request.resource.data.reason.size() <= 300;
+      allow update, delete: if false;
+    }
+    match /customer_verification_audit/{id} {
+      allow get: if isAdmin();
+      allow list: if isAdmin() && request.query.limit <= 100;
+      allow write: if false;
+    }
+    // Only this intentionally public-shaped setup document is exposed to the
+    // admin UI. Commerce/tax credentials and other store_config remain private.
+    match /store_config/public {
+      allow get: if isSignedIn() && accountAvailable(request.auth.uid)
+        && (!exists(/databases/$(database)/documents/store_config/public)
+          || validPublicSetup(resource.data));
+      allow write: if false;
+    }
     // The Android application uses this singular product collection.
     // Customer list queries must include where isPublished == true.
     match /product/{productId} {
       allow read: if isAdmin() || resource.data.get('isPublished', false) == true;
       allow create, update: if isAdmin() && validCatalogProduct(request.resource.data);
-      allow delete: if isAdmin();
+      // Orders and unpaid reservations retain references to these records.
+      allow delete: if false;
+    }
+    match /order/{id} {
+      allow read: if isAdmin() || (isSignedIn() && accountAvailable(request.auth.uid) && resource.data.customerId == request.auth.uid);
+      allow write: if false;
+    }
+    match /order_request/{uid}/requests/{id} {
+      allow get: if isAdmin() || isOwner(uid);
+      allow create: if verifiedEmail() && isOwner(uid) && accountAvailable(uid)
+        && request.resource.data.keys().hasOnly(['customerId', 'shipping', 'cart', 'expectedTotalCents', 'quoteId'])
+        && request.resource.data.quoteId is string && request.resource.data.quoteId.size() > 0 && request.resource.data.quoteId.size() <= 128
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.cart is list && request.resource.data.cart.size() > 0 && request.resource.data.cart.size() <= 100
+        && request.resource.data.shipping is map
+        && request.resource.data.expectedTotalCents is int && request.resource.data.expectedTotalCents > 0;
+      allow update, delete: if false;
+    }
+    match /fulfillment_request/{id} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['orderId', 'expectedVersion', 'status', 'trackingNumber', 'carrier'])
+        && request.resource.data.orderId is string && request.resource.data.expectedVersion is int
+        && request.resource.data.status in ['PACKING', 'SHIPPED', 'DELIVERED', 'CANCELLED']
+        && request.resource.data.trackingNumber is string && request.resource.data.carrier is string;
+      allow update, delete: if false;
+    }
+    match /order_notification/{id} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.customerId == request.auth.uid);
+      allow write: if false;
+    }
+    match /account_deletion_request/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(uid) && verifiedEmail()
+        && request.resource.data.keys().hasOnly(['customerId', 'status', 'requestedAtEpochMillis'])
+        && request.resource.data.keys().hasAll(['customerId', 'status', 'requestedAtEpochMillis'])
+        && request.resource.data.customerId == uid
+        && request.resource.data.status == 'REQUESTED'
+        && request.resource.data.requestedAtEpochMillis is int
+        && request.resource.data.requestedAtEpochMillis > 0;
+      allow update, delete: if false;
+    }
+    match /quote_request/{uid}/requests/{id} {
+      allow get: if isAdmin() || isOwner(uid);
+      allow create: if isOwner(uid) && verifiedEmail() && accountAvailable(uid)
+        && request.resource.data.keys().hasOnly(['customerId', 'shipping', 'cart'])
+        && request.resource.data.customerId == uid
+        && request.resource.data.shipping is map
+        && request.resource.data.cart is list && request.resource.data.cart.size() > 0 && request.resource.data.cart.size() <= 100;
+      allow update, delete: if false;
+    }
+    match /checkout_quote/{id} {
+      allow get: if isAdmin() || (isSignedIn() && accountAvailable(request.auth.uid) && resource.data.customerId == request.auth.uid);
+      allow write: if false;
     }
     match /{document=**} {
       allow read, write: if false;
